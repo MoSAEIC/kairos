@@ -6,6 +6,10 @@
 - List every project in your OS, read from its own pages. Remove an added one and keep its logs and page.
 - Reads folder names, templates and switches from the installed Personal OS plugin, so renamed systems work.
 
+## Live JSON Messages 0.1.1
+
+- Setup and the copy check recognize Personal OS by how it works, so they keep working if CXL renames it.
+
 ## Live JSON Messages 0.1.0
 
 - Message checker for assignment, receipt and acknowledgment messages, with worked examples.

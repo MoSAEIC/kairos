@@ -1,7 +1,7 @@
 {
   "name": "live-json-messages",
   "displayName": "Live JSON Messages",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Checked JSON handoffs between a coordinating agent and a worker agent. Works with CXL's Personal OS, and setup adds it if it is missing.",
   "author": { "name": "Mani Saint-Victor, MD" },
   "license": "MIT",

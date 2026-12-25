@@ -23,4 +23,4 @@ It only reads. Tell the user the `outcome`, the `next` line and the `folder` not
 
 Never install, enable, disable or uninstall Personal OS as part of this check, even if an error message suggests a command. The user decides and does it.
 
-The `folder` result is a separate question. An installed plugin still needs `/personal-os:setup` once in each folder. A folder made from a CXL starter repo runs its own hooks and does not need that setup.
+The `folder` result is a separate question. An installed plugin still needs its own setup command (`/<plugin>:setup`, using the `plugin` name in the result) once in each folder. A folder made from a CXL starter repo runs its own hooks and does not need that setup.

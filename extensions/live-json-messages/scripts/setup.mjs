@@ -1,12 +1,24 @@
 // Adds CXL's Personal OS only when no copy exists. Any copy, on or off, means nothing is installed.
 // It uses Claude Code's own install command and never enables, disables or removes a plugin.
-import { resolve } from 'node:path'
-import { LOCAL, check, claude, readList } from './preflight.mjs'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { check, claude, inspect, ownedByCXL, readList } from './preflight.mjs'
 
 const MARKETPLACE = 'cxl-personal-os-plugins'
 const SOURCE = 'conversionxl/cxl-personal-os-plugins'
-const fromCXL = row => row.repo === SOURCE ||
-  /^(https:\/\/|git@)github\.com[/:]conversionxl\/cxl-personal-os-plugins(\.git)?\/?$/.test(row.url ?? '')
+
+// Asks CXL's marketplaces on this computer what Personal OS is called now, so a rename there still installs.
+function offered(markets) {
+  for (const market of markets.filter(ownedByCXL)) {
+    try {
+      const root = market.installLocation
+      const {name, plugins} = JSON.parse(readFileSync(join(root, '.claude-plugin/marketplace.json'), 'utf8'))
+      const found = plugins.find(plugin => typeof plugin.source === 'string' && inspect(join(root, plugin.source)))
+      if (found) return `${found.name}@${name}`
+    } catch {}
+  }
+  return null
+}
 
 function setup(project, confirmed) {
   const rows = readList(project, ['plugin', 'list', '--json'])
@@ -26,20 +38,23 @@ function setup(project, confirmed) {
   const known = readList(project, ['plugin', 'marketplace', 'list', '--json'])
   if (!Array.isArray(known)) return failed('marketplace list', {stderr: 'Could not read the marketplace list'})
   const existing = known.find(row => row.name === MARKETPLACE)
-  if (existing && !fromCXL(existing))
+  if (existing && !ownedByCXL(existing))
     return failed('marketplace list', {stderr: `"${MARKETPLACE}" on this computer does not point to CXL's repository`})
-  if (!existing) {
+  let id = offered(known)
+  if (!id) {
     const added = claude(project, ['plugin', 'marketplace', 'add', SOURCE])
     if (added.status !== 0) return failed('marketplace add', added)
+    id = offered(readList(project, ['plugin', 'marketplace', 'list', '--json']) ?? [])
+    if (!id) return failed('marketplace add', {stderr: "CXL's marketplace was added, but Personal OS was not found in it. It may have changed."})
   }
   // Adding a marketplace can take a while, so look again right before installing.
   const again = check(project)
   if (again.outcome !== 'absent') return {action: 'nothing_installed', ...again}
-  const installed = claude(project, ['plugin', 'install', LOCAL, '--scope', 'user'])
+  const installed = claude(project, ['plugin', 'install', id, '--scope', 'user'])
   if (installed.status !== 0) return failed('plugin install', installed)
   const after = check(project)
   return {action: after.outcome === 'reuse' ? 'installed' : 'needs_attention', ...after,
-    ...(after.outcome === 'reuse' && {next: 'Fully quit and reopen Claude, then run /personal-os:setup in the folder you want to use.'})}
+    ...(after.outcome === 'reuse' && {next: `Fully quit and reopen Claude, then run /${after.plugin}:setup in the folder you want to use.`})}
 }
 
 const args = process.argv.slice(2)

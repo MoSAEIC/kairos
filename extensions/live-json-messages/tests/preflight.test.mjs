@@ -11,14 +11,24 @@ const SYNCED = 'personal-os@synced'
 const LOCAL = 'personal-os@cxl-personal-os-plugins'
 const CXL = 'https://github.com/conversionxl/cxl-personal-os-plugins'
 
-function run(context, rows, {files = [], repository = CXL} = {}) {
+// The files that make Personal OS work, whatever it is called.
+function shape(copy, name) {
+  for (const [file, text] of [['hooks/gate.sh', `[ -f "$dir/.claude/${name}.json" ] || exit 0\n[ -f "$dir/.claude/hooks/auto-shutdown.sh" ] && exit 0\n`],
+    ['hooks/lib-folders.sh', ''], ['hooks/auto-shutdown.sh', ''], ['template/projects/_template.md', '']]) {
+    mkdirSync(join(copy, file, '..'), {recursive: true})
+    writeFileSync(join(copy, file), text)
+  }
+}
+
+function run(context, rows, {files = [], repository = CXL, renamed} = {}) {
   const root = mkdtempSync(join(tmpdir(), 'preflight-'))
   context.after(() => rmSync(root, {recursive: true, force: true}))
   const project = join(root, 'project')
   const copy = join(root, 'copy')
   mkdirSync(project)
   mkdirSync(join(copy, '.claude-plugin'), {recursive: true})
-  writeFileSync(join(copy, '.claude-plugin/plugin.json'), JSON.stringify({name: 'personal-os', repository}))
+  writeFileSync(join(copy, '.claude-plugin/plugin.json'), JSON.stringify({name: renamed ?? 'personal-os', repository}))
+  if (renamed) shape(copy, renamed)
   for (const file of files) {
     mkdirSync(join(project, file, '..'), {recursive: true})
     writeFileSync(join(project, file), '{}')
@@ -69,3 +79,15 @@ for (const [files, setup] of [[[], 'none'], [['.claude/personal-os.json'], 'plug
     assert.equal(run(context, [on(SYNCED)], {files}).folder.setup, setup)
     assert.equal(run(context, [], {files}).folder.setup, setup)
   })
+
+for (const [name, rows, outcome] of [
+  ['on', [on('growth-os@synced', {version: '0.1.0'})], 'reuse'],
+  ['off', [off('growth-os@synced')], 'enable_existing'],
+  ['two copies on', [on('growth-os@synced'), on('growth-os@cxl-personal-os-plugins')], 'duplicate'],
+  ['from an unknown place', [on('growth-os@somewhere')], 'unknown']
+]) test(`a renamed Personal OS, ${name}, is ${outcome}`, context => assert.equal(run(context, rows, {renamed: 'growth-os'}).outcome, outcome))
+test('a renamed Personal OS is called by its new name and its own switch is read', context => {
+  const result = run(context, [on('growth-os@synced')], {renamed: 'growth-os', files: ['.claude/growth-os.json']})
+  assert.equal(result.plugin, 'growth-os')
+  assert.equal(result.folder.setup, 'plugin')
+})
