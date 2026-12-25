@@ -1,0 +1,42 @@
+{
+  "assignment": {
+    "schema": "assignment/v1",
+    "task_id": "example-1",
+    "sender": "chief-of-staff",
+    "recipient": "researcher",
+    "role_revision": "v1",
+    "runner": "claude-code",
+    "workspace": "example",
+    "revision": "draft-1",
+    "mode": "Explore",
+    "outcome": "Count the lines in the sample list and report the last one",
+    "criteria": [
+      "count",
+      "last"
+    ],
+    "boundaries": [
+      "Read only"
+    ],
+    "approvals": [
+      "Read the sample list"
+    ],
+    "stop_conditions": [
+      "The sample list is missing"
+    ]
+  },
+  "receipt": {
+    "schema": "receipt/v1",
+    "task_id": "example-1",
+    "sender": "researcher",
+    "recipient": "chief-of-staff",
+    "role_revision": "v1",
+    "runner": "claude-code",
+    "revision": "draft-1",
+    "status": "verified",
+    "evidence": {
+      "count": 2,
+      "last": "blue"
+    }
+  },
+  "transport": "relayed"
+}

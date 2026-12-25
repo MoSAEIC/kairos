@@ -1,0 +1,15 @@
+{
+  "name": "kairos",
+  "description": "Kairos: add-ons for people using CXL's Personal OS. Independent work, not made by CXL.",
+  "owner": {
+    "name": "Mani Saint-Victor, MD"
+  },
+  "plugins": [
+    {
+      "name": "live-json-messages",
+      "source": "./extensions/live-json-messages",
+      "description": "Checked JSON handoffs between a coordinating agent and a worker agent.",
+      "category": "productivity"
+    }
+  ]
+}
