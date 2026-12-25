@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { after, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const script = fileURLToPath(new URL('../scripts/projects.mjs', import.meta.url))
 const hook = fileURLToPath(new URL('../hooks/context.mjs', import.meta.url))
@@ -154,7 +154,7 @@ test('a moved project is removed and added again on the same page', () => {
   assert.equal(w.run(['list'], w.root).projects[0].state, 'folder_missing')
   assert.equal(w.run(['remove', '--name', 'My App', '--yes'], w.root).action, 'removed')
   assert.equal(w.run(['add', '--name', 'My App', '--use-existing', '--yes'], moved).action, 'added')
-  assert.equal(read(w.page).match(/kairos:start/g).length, 1)
+  assert.equal(read(w.page).match(/kairos-projects:start/g).length, 1)
   assert.match(read(w.page), /file:.*Moved\)/)
 })
 
@@ -254,4 +254,29 @@ test('session start loads facts that shutdown saved', () => {
   assert.match(w.start(w.app).stdout, /likes tea/)
   const linked = JSON.stringify({transcript_path: join(w.app, '.claude', 'x.jsonl')})
   assert.doesNotMatch(w.start(w.app, linked).stdout, /likes tea/)
+})
+
+test('a page that only mentions the folder is not taken over without asking', () => {
+  const w = world()
+  const text = `# Another project\n\nSee [notes](${pathToFileURL(w.app).href}).\n`
+  put(w.page, text)
+  assert.equal(w.run(['add', '--yes']).action, 'name_taken')
+  assert.equal(read(w.page), text)
+})
+
+test('warns when two folders share one saved-conversation folder', () => {
+  const w = world()
+  const [a, b] = ['app-2.0', 'app-2-0'].map(name => join(w.root, name))
+  mkdirSync(a); mkdirSync(b)
+  assert.doesNotMatch(w.run(['add', '--project', a, '--yes']).notes.join(), /same place/)
+  assert.match(w.run(['add', '--project', b, '--name', 'other']).notes.join(), /same place/)
+})
+
+test('leaves another Kairos add-on\'s lines alone', () => {
+  const w = world()
+  const theirs = '<!-- kairos-other:start -->\ntheirs\n<!-- kairos-other:end -->'
+  put(w.index, `# Projects index\n\n${theirs}\n`)
+  w.run(['add', '--yes'])
+  assert.ok(read(w.index).includes(theirs))
+  assert.match(read(w.index), /My App/)
 })

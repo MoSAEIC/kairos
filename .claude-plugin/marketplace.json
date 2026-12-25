@@ -12,8 +12,8 @@
       "category": "productivity"
     },
     {
-      "name": "projects",
-      "source": "./extensions/projects",
+      "name": "kairos-projects",
+      "source": "./extensions/kairos-projects",
       "description": "Add any project to your Personal OS from inside that project, with its own page, index entry and daily logs.",
       "category": "productivity"
     }

@@ -20,8 +20,9 @@ const onPath = name => (process.env.PATH ?? '').split(delimiter).some(dir =>
   dir && ['', '.exe', '.cmd'].some(ext => existsSync(join(dir, name + ext))))
 
 // Text between these two lines belongs to this add-on. Everything outside them is the user's and is never changed.
-const START = '<!-- kairos:start (kept up to date by the Projects add-on) -->'
-const END = '<!-- kairos:end -->'
+const START = '<!-- kairos-projects:start (kept up to date by the Kairos Projects add-on) -->'
+const END = '<!-- kairos-projects:end -->'
+const blockIn = text => text.includes(START) ? text.slice(text.indexOf(START), text.indexOf(END, text.indexOf(START))) : ''
 function withBlock(text, body) {
   const block = `${START}\n${body}\n${END}`
   const from = text.indexOf(START), to = text.indexOf(END, from)
@@ -100,9 +101,16 @@ function gitExclude(project, logs, notes) {
   return [{path, what: 'keeps the logs out of git on this computer', text: `${text && !text.endsWith('\n') ? `${text}\n` : text}# Added by the Kairos Projects add-on\n${lines.join('\n')}\n`}]
 }
 
+// Claude Code saves conversations in a folder named after the path, with every other character turned into a dash.
+// So /a/app-2.0 and /a/app-2-0 share one, and Personal OS cannot tell them apart when it fills in missed days.
+const historyName = path => path.replace(/[^A-Za-z0-9]/g, '-')
+const knownFolders = () => Object.keys(readJSON(process.env.CLAUDE_CONFIG_DIR ? join(configDir(), '.claude.json') : join(homedir(), '.claude.json'))?.projects ?? {})
+const sharesHistory = (project, projects) => [...new Set([...projects.map(p => p.path), ...knownFolders().map(real)])]
+  .filter(path => path !== project && historyName(path) === historyName(project))
+
 // Personal OS writes a log for every past day that has a saved conversation. Each one is a separate model call.
 function pastDays(project, logs) {
-  const folder = join(configDir(), 'projects', project.replace(/[^A-Za-z0-9]/g, '-'))
+  const folder = join(configDir(), 'projects', historyName(project))
   const days = new Set()
   if (existsSync(folder)) for (const file of readdirSync(folder).filter(name => name.endsWith('.jsonl')))
     for (const [, stamp] of readFileSync(join(folder, file), 'utf8').matchAll(/"timestamp":"(\d{4}-\d\d-\d\dT[^"]+)"/g))
@@ -137,8 +145,7 @@ function findOS(options, projects) {
   let found = [...new Set(projects.map(p => p.os))].filter(isPersonalOS)
   if (!found.length) {
     // Claude Code keeps a list of the folders it has been used in. Only the folder names are read.
-    const state = readJSON(process.env.CLAUDE_CONFIG_DIR ? join(configDir(), '.claude.json') : join(homedir(), '.claude.json'))
-    found = [...new Set(Object.keys(state?.projects ?? {}).filter(existsSync).map(real))].filter(isPersonalOS)
+    found = [...new Set(knownFolders().filter(existsSync).map(real))].filter(isPersonalOS)
   }
   if (found.length === 1) return {os: found[0]}
   return {stop: found.length
@@ -188,7 +195,7 @@ function add(options) {
     : 'A project with this name was added from a folder that is gone. If it moved here, remove the old entry first, then add this one with --use-existing.'}
   const record = recordPath(entry)
   const current = read(record)
-  if (current !== null && !old && !options['use-existing'] && !current.includes(`](${url(project)})`)) return {action: 'name_taken', existing: record,
+  if (current !== null && !old && !options['use-existing'] && !blockIn(current).includes(`](${url(project)})`)) return {action: 'name_taken', existing: record,
     next: 'Their Personal OS already has a page with this name. Ask if it is the same project. If yes, run again with --use-existing. If no, use --name.'}
 
   // A folder that already keeps its own logs is only added to the index.
@@ -207,6 +214,8 @@ function add(options) {
   else {
     const days = isConnected(project) ? 0 : pastDays(project, logs)
     if (days) notes.push(`Personal OS will also write logs for ${days} past ${days === 1 ? 'day' : 'days'} of saved conversations here. Each day uses some of their Claude usage.`)
+    const shared = sharesHistory(project, projects)
+    if (shared.length) notes.push(`Claude saves conversations for this folder and ${shared.join(', ')} in the same place, because their paths differ only in punctuation. When Personal OS fills in missed days, their logs can mix. Renaming one of the folders before adding it avoids this.`)
     if (!onPath('jq')) notes.push('jq is not installed. Personal OS needs it to write logs.')
     if (!onPath('claude') && !['claude', 'claude.exe'].some(bin => existsSync(join(homedir(), '.local', 'bin', bin))))
       notes.push('The claude command was not found. Personal OS needs it to write logs.')
