@@ -10,6 +10,12 @@
       "source": "./extensions/live-json-messages",
       "description": "Checked JSON handoffs between a coordinating agent and a worker agent.",
       "category": "productivity"
+    },
+    {
+      "name": "projects",
+      "source": "./extensions/projects",
+      "description": "Add any project to your Personal OS from inside that project, with its own page, index entry and daily logs.",
+      "category": "productivity"
     }
   ]
 }

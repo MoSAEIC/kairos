@@ -1,0 +1,9 @@
+{
+  "name": "projects",
+  "displayName": "Projects",
+  "version": "0.1.0",
+  "description": "Add any project to CXL's Personal OS from inside that project. It gets a page and an index entry in your projects folder, and its own daily logs.",
+  "author": { "name": "Mani Saint-Victor, MD" },
+  "license": "MIT",
+  "keywords": ["personal-os", "projects", "daily-logs", "index"]
+}

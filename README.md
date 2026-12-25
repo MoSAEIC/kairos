@@ -5,6 +5,7 @@ Kairos is a small collection of add-ons for Claude. Add it once, and new add-ons
 | Add-on | What it does |
 | --- | --- |
 | [Live JSON Messages](extensions/live-json-messages) | Checked handoffs between AI agents |
+| [Projects](extensions/projects) | Add any project to your Personal OS, with its own page and daily logs |
 
 # Live JSON Messages
 
@@ -80,7 +81,6 @@ It prints:
 - It does not send messages or start agents. Claude, or you, carries them.
 - It does not prove who wrote a message. Anyone can copy a valid one.
 - The coordinator is always named `chief-of-staff` in this version.
-- Registering projects is planned. It is not in this version.
 
 ## Remove it
 
