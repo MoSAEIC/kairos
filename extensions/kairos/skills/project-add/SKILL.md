@@ -1,6 +1,6 @@
 ---
 name: project-add
-description: Add the current project to the user's Personal OS. Makes a project page and an index entry in their projects folder, and turns on daily logs inside this project. Use when the user wants to add, register, connect or track a project from the project's own folder.
+description: Add the current folder as a project in the user's personal OS (CXL's Personal OS, whatever they named theirs). Makes its page there from the OS's own template and switches on the OS's daily logs here. Use when the user wants to add, register, connect or track a project from the project's own folder.
 ---
 
 # Add this project
@@ -18,10 +18,10 @@ You can also pass `--status`, `--priority` (P1 to P3) and `--cadence` (weekly, m
 
 | `action` | What you do |
 | --- | --- |
-| `preview` | Show the name, the overview, each change in plain words, and every line in `notes`. Ask for a yes. Then run the same command with `--yes`. |
+| `preview` | Show the name, the overview, each change in plain words, and every line in `notes`. If `os_name_confirmed` is false, also ask if `os_name` is what they call their OS. Ask for a yes. Then run the same command with `--yes`, and with `--os-name "<name>"` once they confirm or correct it. |
 | `added` | Say it is done and link the project page. Tell them to start a new session in this folder to load it. |
 | `nothing_to_change` | Say it was already added. |
-| `choose_folder`, `choose_personal_os`, `no_personal_os`, `name_taken` | Follow `next`. Ask the user. Never choose for them. |
+| `choose_folder`, `choose_os`, `no_os`, `name_taken`, `no_plugin` | Follow `next`. Ask the user. Never choose for them. |
 | `refused`, `failed` | Stop and show the reason. Don't make the files another way. |
 
-The logs come from the Personal OS plugin. If this session's context has no line that starts with `personal-os plugin`, say that logs will not be written until Personal OS is installed and turned on.
+Always call their OS by the name in `os_name`.

@@ -1,98 +1,102 @@
-// Adds, lists and removes projects in a Personal OS folder. Without --yes it only shows what would change.
+// Adds other folders to the user's personal OS as projects, lists its projects, and removes added ones.
+// The page, the logs and the folder names all come from the installed Personal OS plugin. Without --yes, nothing changes.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, delimiter, dirname, join, parse, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { configDir, folderName, inside, isConnected, isPersonalOS, isStarterRepo, marker, readJSON, readRegistry,
-  real, recordPath, registryFile, save } from './lib.mjs'
+import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
+import { configDir, findEngine, folderName, linkFile, read, readJSON, readLink, real } from './engine.mjs'
+import { isLinked, readLinks, withLinks } from './page.mjs'
 
-const read = path => existsSync(path) ? readFileSync(path, 'utf8') : null
 const today = () => new Date().toLocaleDateString('en-CA')
-const url = path => pathToFileURL(path).href.replaceAll('(', '%28').replaceAll(')', '%29')
 const plain = text => String(text).replace(/[\r\n]+/g, ' ').trim()
-const cell = text => text.replace(/([|[\]\\])/g, '\\$1')
 const slugify = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const isFolder = path => existsSync(path) && statSync(path).isDirectory()
+const inside = (parent, child) => {
+  const rel = relative(parent, child)
+  return rel === '' || (!isAbsolute(rel) && rel !== '..' && !/^\.\.[\\/]/.test(rel))
+}
 const git = (cwd, ...args) => {
   try { return execFileSync('git', ['-C', cwd, ...args], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim() } catch { return null }
 }
-const onPath = name => (process.env.PATH ?? '').split(delimiter).some(dir =>
-  dir && ['', '.exe', '.cmd'].some(ext => existsSync(join(dir, name + ext))))
+const onPath = name => (process.env.PATH ?? '').split(delimiter).some(dir => dir && ['', '.exe', '.cmd'].some(ext => existsSync(join(dir, name + ext))))
+// Claude Code's own list of folders it has been used in. Only the paths are read.
+const knownFolders = () => Object.keys(readJSON(process.env.CLAUDE_CONFIG_DIR ? join(configDir(), '.claude.json') : join(homedir(), '.claude.json'))?.projects ?? {}).map(real)
 
-// Text between these two lines belongs to this add-on. Everything outside them is the user's and is never changed.
-const START = '<!-- kairos-projects:start (kept up to date by the Kairos add-on) -->'
-const END = '<!-- kairos-projects:end -->'
-const blockIn = text => text.includes(START) ? text.slice(text.indexOf(START), text.indexOf(END, text.indexOf(START))) : ''
-function withBlock(text, body) {
-  const block = `${START}\n${body}\n${END}`
-  const from = text.indexOf(START), to = text.indexOf(END, from)
-  if (from >= 0 && to >= 0) return text.slice(0, from) + block + text.slice(to + END.length)
-  return `${text.trimEnd()}\n\n${block}\n`
+// --- The user's OS ---
+
+const isSetUp = (engine, folder) => existsSync(join(folder, engine.on)) || Boolean(engine.off && existsSync(join(folder, engine.off)))
+const isOS = (engine, folder) => isSetUp(engine, folder) && !readLink(folder)?.switch && isFolder(join(folder, folderName(engine, folder, 'projects')))
+
+function findOS(engine, options, link) {
+  if (options.os) {
+    const os = real(options.os)
+    return isOS(engine, os) ? {os} : {stop: {action: 'refused', reason: `${os} is not set up as a personal OS. Run /${engine.name}:setup there first.`}}
+  }
+  if (link) return isOS(engine, link.os) ? {os: real(link.os)} : {stop: {action: 'refused', reason: `This project was added to ${link.os}, but that folder is missing or no longer set up.`}}
+  const found = [...new Set(knownFolders())].filter(folder => isOS(engine, folder))
+  if (found.length === 1) return {os: found[0]}
+  return {stop: found.length
+    ? {action: 'choose_os', folders: found, next: 'Ask which of these is their OS, then run again with --os "<folder>".'}
+    : {action: 'no_os', next: `Ask where their OS folder is and run again with --os "<folder>". If they have none, they run /${engine.name}:setup in a new folder first.`}}
 }
 
-const TEMPLATE = `---
-type: project
-status: active
-priority: P1
-cadence: weekly
-next_action: ""
-tags: []
----
-
-# Project name
-
-## Overview
-
-## Goals
-
-## Current status
-
-## Key people
-
-## Open tasks
-
-## Decisions
-
-## Links and sources
-`
-
-function newRecord(os, name, options) {
-  let text = (read(join(os, folderName(os, 'projects'), '_template.md')) ?? TEMPLATE).replaceAll('\r\n', '\n')
-  const set = (key, value) => { text = text.replace(new RegExp(`^${key}:.*$`, 'm'), () => `${key}: ${value}`) }
-  set('status', options.status ?? 'active')
-  if (options.priority) set('priority', options.priority)
-  if (options.cadence) set('cadence', options.cadence)
-  set('next_action', JSON.stringify(plain(options['next-action'] ?? '')))
-  text = text.replace(/^# .*$/m, () => `# ${name}`)
-  if (options.overview)
-    text = text.replace(/^## Overview\n[\s\S]*?(?=^## |(?![\s\S]))/m, () => `## Overview\n${options.overview.trim()}\n\n`)
-  return text
+// Every project page in the OS, however it was made: <projects>/<name>/<name>.md is the plugin's own layout.
+function pages(engine, os) {
+  const root = join(os, folderName(engine, os, 'projects'))
+  return readdirSync(root, {withFileTypes: true}).filter(entry => entry.isDirectory()).map(entry => join(root, entry.name, `${entry.name}.md`)).filter(existsSync).sort()
 }
 
-const recordBlock = p => `**Where this project lives**
-- Folder: [${cell(basename(p.path))}](${url(p.path)})
-- Daily logs: [${cell(p.logs)}](${url(join(p.path, p.logs))})
-- Added: ${p.added}`
-
-function index(os, projects) {
-  const file = join(os, folderName(os, 'projects'), 'index.md')
-  const rows = projects.filter(p => p.os === os).sort((a, b) => a.name.localeCompare(b.name)).map(p =>
-    `| [${cell(p.name)}](${p.slug}/${p.slug}.md) | [${cell(basename(p.path))}](${url(p.path)}) | [${cell(p.logs)}](${url(join(p.path, p.logs))}) | ${p.added} |`)
-  const table = rows.length ? ['| Project | Folder | Daily logs | Added |', '| --- | --- | --- | --- |', ...rows].join('\n') : 'No projects added yet.'
-  return {path: file, what: 'index of added projects', text: withBlock(read(file) ?? '# Projects index\n', table)}
+// People rename their OS. Use the name they confirmed before, else a title of their own in CLAUDE.md, else the folder's name.
+function nameOS(engine, os, options, all) {
+  if (options['os-name']) return {name: plain(options['os-name']), confirmed: true}
+  for (const page of all) {
+    const folder = readLinks(read(page))?.folder
+    const link = folder && isLinked(folder, page) && readLink(folder)
+    if (link?.os_name) return {name: link.os_name, confirmed: true}
+  }
+  const title = path => read(path)?.match(/^# (.+)$/m)?.[1].trim()
+  const own = title(join(os, 'CLAUDE.md'))
+  if (own && own !== title(join(engine.root, 'template', 'CLAUDE.md')) && !/^claude\.md$/i.test(own)) return {name: plain(own), confirmed: false}
+  return {name: basename(os).split(/[-_ ]+/).filter(Boolean).map(word => /^os$/i.test(word) ? 'OS' : word[0].toUpperCase() + word.slice(1)).join(' '), confirmed: false}
 }
 
-const registry = projects => ({path: registryFile(), what: 'list of added projects on this computer', text: `${JSON.stringify({version: 1, projects}, null, 2)}\n`})
+// --- The project ---
 
-// The logs can hold private details and .claude/state holds raw prompts, so git ignores them on this computer only.
+function findProject(options) {
+  if (options.project) return isFolder(options.project) ? {project: real(options.project)} : {stop: {action: 'refused', reason: `There is no folder at ${resolve(options.project)}.`}}
+  const here = real(process.cwd())
+  for (let folder = here; ; folder = dirname(folder)) {
+    if (readLink(folder)) return {project: folder}
+    if (folder === dirname(folder)) break
+  }
+  const top = git(here, 'rev-parse', '--show-toplevel')
+  if (!top) return {project: here}
+  const root = real(top)
+  const common = real(resolve(here, git(here, 'rev-parse', '--git-common-dir')))
+  const main = basename(common) === '.git' ? dirname(common) : root
+  if (here === root && main === root) return {project: root}
+  return {stop: {action: 'choose_folder', folders: [...new Set([main, root, here])], next: 'Ask which folder is the project, then run again with --project "<folder>".'}}
+}
+
+function newPage(engine, os, name, options) {
+  const text = read(join(os, folderName(engine, os, 'projects'), '_template.md')) ?? read(join(engine.root, 'template', 'projects', '_template.md'))
+  let page = text.replaceAll('\r\n', '\n')
+  const set = (key, value) => { page = page.replace(new RegExp(`^${key}:.*$`, 'm'), () => `${key}: ${value}`) }
+  for (const key of ['status', 'priority', 'cadence']) if (options[key]) set(key, options[key])
+  if (options['next-action']) set('next_action', JSON.stringify(plain(options['next-action'])))
+  page = page.replace(/^# .*$/m, () => `# ${name}`)
+  if (options.overview) page = page.replace(/^## Overview\n[\s\S]*?(?=^## |(?![\s\S]))/m, () => `## Overview\n${options.overview.trim()}\n\n`)
+  return page
+}
+
+// Logs can hold private details and .claude/state holds raw prompts, so git ignores them on this computer only.
 // The project's own .gitignore is not touched. A folder git already tracks is left to the user.
-function gitExclude(project, logs, notes) {
+function gitExclude(project, names, notes) {
   const file = git(project, 'rev-parse', '--git-path', 'info/exclude')
   if (!file) return []
-  const path = resolve(project, file)
+  const path = resolve(project, file), text = read(path) ?? ''
   const prefix = (git(project, 'rev-parse', '--show-prefix') ?? '').replace(/([\\*?[\]])/g, '\\$1')
-  const text = read(path) ?? ''
-  const lines = [`${logs}/`, `${folderName(project, 'team-updates')}/`, '.claude/state/', '.claude/memory/', '.claude/personal-os.json'].filter(name => {
+  const lines = names.filter(name => {
     if (!git(project, 'ls-files', '--', name)) return true
     notes.push(`Git already tracks ${name} in this project, so new files there can be committed and pushed.`)
     return false
@@ -102,162 +106,141 @@ function gitExclude(project, logs, notes) {
 }
 
 // Claude Code saves conversations in a folder named after the path, with every other character turned into a dash.
-// So /a/app-2.0 and /a/app-2-0 share one, and Personal OS cannot tell them apart when it fills in missed days.
+// So /a/app-2.0 and /a/app-2-0 share one, and the plugin cannot tell them apart when it fills in missed days.
 const historyName = path => path.replace(/[^A-Za-z0-9]/g, '-')
-const knownFolders = () => Object.keys(readJSON(process.env.CLAUDE_CONFIG_DIR ? join(configDir(), '.claude.json') : join(homedir(), '.claude.json'))?.projects ?? {})
-const sharesHistory = (project, projects) => [...new Set([...projects.map(p => p.path), ...knownFolders().map(real)])]
-  .filter(path => path !== project && historyName(path) === historyName(project))
 
-// Personal OS writes a log for every past day that has a saved conversation. Each one is a separate model call.
+// The plugin writes a log for every past day that has a saved conversation. Each one is a separate model call.
 function pastDays(project, logs) {
-  const folder = join(configDir(), 'projects', historyName(project))
-  const days = new Set()
+  const folder = join(configDir(), 'projects', historyName(project)), days = new Set()
   if (existsSync(folder)) for (const file of readdirSync(folder).filter(name => name.endsWith('.jsonl')))
     for (const [, stamp] of readFileSync(join(folder, file), 'utf8').matchAll(/"timestamp":"(\d{4}-\d\d-\d\dT[^"]+)"/g))
       days.add(new Date(stamp).toLocaleDateString('en-CA'))
   return [...days].filter(day => day < today() && !existsSync(join(project, logs, `${day}-convo.md`))).length
 }
 
-function findProject(options, projects) {
-  if (options.project) {
-    const path = resolve(options.project)
-    if (!existsSync(path) || !statSync(path).isDirectory()) return {stop: {action: 'refused', reason: `There is no folder at ${path}.`}}
-    return {project: real(path)}
-  }
-  const here = real(process.cwd())
-  const known = projects.filter(p => inside(p.path, here)).sort((a, b) => b.path.length - a.path.length)[0]
-  if (known) return {project: known.path}
-  const top = git(here, 'rev-parse', '--show-toplevel')
-  if (!top) return {project: here}
-  const root = real(top)
-  const common = real(resolve(here, git(here, 'rev-parse', '--git-common-dir')))
-  const main = basename(common) === '.git' ? dirname(common) : root
-  if (here === root && main === root) return {project: root}
-  return {stop: {action: 'choose_folder', folders: [...new Set([main, root, here])],
-    next: 'Ask which folder is the project, then run again with --project "<folder>".'}}
-}
+// --- Commands ---
 
-function findOS(options, projects) {
-  if (options.os) {
-    const os = real(options.os)
-    return isPersonalOS(os) ? {os} : {stop: {action: 'refused', reason: `${os} is not set up as a Personal OS folder. Run /personal-os:setup there first.`}}
-  }
-  let found = [...new Set(projects.map(p => p.os))].filter(isPersonalOS)
-  if (!found.length) {
-    // Claude Code keeps a list of the folders it has been used in. Only the folder names are read.
-    found = [...new Set(knownFolders().filter(existsSync).map(real))].filter(isPersonalOS)
-  }
-  if (found.length === 1) return {os: found[0]}
-  return {stop: found.length
-    ? {action: 'choose_personal_os', folders: found, next: 'Ask which Personal OS folder to use, then run again with --os "<folder>".'}
-    : {action: 'no_personal_os', next: 'Ask where their Personal OS folder is and run again with --os "<folder>". If they have none, they run /personal-os:setup in a new folder first.'}}
+function save(path, text) {
+  mkdirSync(dirname(path), {recursive: true})
+  const temp = `${path}.${process.pid}.tmp`
+  writeFileSync(temp, text)
+  renameSync(temp, path)
 }
 
 function finish(plan, options, done, details) {
   const changes = plan.filter(step => step.remove ? existsSync(step.path) : step.folder ? !existsSync(step.path) : read(step.path) !== step.text)
-  const shown = changes.map(step => ({change: step.remove ? 'remove' : existsSync(step.path) ? 'update' : 'create', path: step.path, what: step.what}))
   if (!changes.length) return {action: 'nothing_to_change', ...details}
+  const shown = changes.map(step => ({change: step.remove ? 'remove' : existsSync(step.path) ? 'update' : 'create', path: step.path, what: step.what}))
   if (!options.yes) return {action: 'preview', ...details, changes: shown, next: 'Nothing has changed yet. Show this to the user. After they say yes, run the same command with --yes.'}
-  for (const step of changes) {
-    if (step.remove) rmSync(step.path)
-    else if (step.folder) mkdirSync(step.path, {recursive: true})
-    else save(step.path, step.text)
-  }
+  for (const step of changes) step.remove ? rmSync(step.path) : step.folder ? mkdirSync(step.path, {recursive: true}) : save(step.path, step.text)
   return {action: done, ...details, changes: shown}
 }
 
-function add(options) {
-  const {projects} = readRegistry()
-  const place = findProject(options, projects)
+const json = data => `${JSON.stringify(data, null, 2)}\n`
+
+function add(engine, options) {
+  const place = findProject(options)
   if (place.stop) return place.stop
-  const {project} = place
-  const old = projects.find(p => p.path === project)
-  const home = old && !options.os ? (isPersonalOS(old.os) ? {os: old.os} : {stop: {action: 'refused', reason: `The Personal OS folder ${old.os} is missing or no longer set up.`}}) : findOS(options, projects)
+  const {project} = place, link = readLink(project)
   if (project === real(homedir()) || project === parse(project).root)
     return {action: 'refused', reason: 'This is your home folder or a whole drive, not a project. Open the project folder and try again.'}
+  const home = findOS(engine, options, link)
   if (home.stop) return home.stop
   const {os} = home
-  if (old && old.os !== os) return {action: 'refused', reason: `This project is already in ${old.os}. Remove it there first.`}
+  if (link && real(link.os) !== os) return {action: 'refused', reason: `This project is already in ${link.os}. Remove it there first.`}
   if (inside(os, project) || inside(project, os))
-    return {action: 'refused', reason: 'The project and the Personal OS folder are inside each other. Projects in your Personal OS already share its logs.'}
-  const logs = folderName(project, 'daily-logs')
+    return {action: 'refused', reason: 'The project and the OS folder are inside each other. Projects inside your OS already share its logs.'}
+  const logs = folderName(engine, project, 'daily-logs')
   for (const path of [join(project, '.claude'), join(project, logs)])
-    if (existsSync(path) && (!statSync(path).isDirectory() || !inside(project, real(path))))
-      return {action: 'refused', reason: `${path} is not a normal folder inside this project.`}
+    if (existsSync(path) && (!isFolder(path) || !inside(project, real(path)))) return {action: 'refused', reason: `${path} is not a normal folder inside this project.`}
 
-  const name = plain(options.name ?? old?.name ?? basename(project))
-  const slug = old?.slug ?? slugify(name)
+  const name = plain(options.name ?? link?.name ?? basename(project))
+  const slug = link ? basename(link.page, '.md') : slugify(name)
   if (!slug) return {action: 'refused', reason: 'That name has no letters or numbers. Choose another with --name.'}
-  const entry = {name, slug, path: project, os, logs, added: old?.added ?? today()}
-  const taken = projects.find(p => p.os === os && p.slug === slug && p.path !== project)
-  if (taken) return {action: 'name_taken', existing: taken.path, next: existsSync(taken.path)
-    ? 'Another project already uses this name. Ask for a different name and use --name.'
-    : 'A project with this name was added from a folder that is gone. If it moved here, remove the old entry first, then add this one with --use-existing.'}
-  const record = recordPath(entry)
-  const current = read(record)
-  if (current !== null && !old && !options['use-existing'] && !blockIn(current).includes(`](${url(project)})`)) return {action: 'name_taken', existing: record,
-    next: 'Their Personal OS already has a page with this name. Ask if it is the same project. If yes, run again with --use-existing. If no, use --name.'}
+  const all = pages(engine, os)
+  const page = join(os, folderName(engine, os, 'projects'), slug, `${slug}.md`)
+  const current = read(page), before = readLinks(current)
+  const ours = before && real(before.folder) === project
+  if (before && !ours && isLinked(before.folder, page)) return {action: 'name_taken', existing: before.folder, next: 'Another project already uses this name. Ask for a different name and use --name.'}
+  if (current !== null && !ours && !options['use-existing']) return {action: 'name_taken', existing: page,
+    next: 'Their OS already has a page with this name. Ask if it is the same project. If yes, run again with --use-existing. If no, use --name.'}
 
-  // A folder that already keeps its own logs is only added to the index.
-  const hasOwn = isStarterRepo(project) || (existsSync(marker(project)) && !isConnected(project))
+  const called = nameOS(engine, os, options, all)
+  const added = link?.added ?? (ours && before.added) ?? today()
   const notes = []
+  // A folder that is already a personal OS of its own keeps its own switch and logs.
+  const hasOwn = isSetUp(engine, project) && !link?.switch
   const plan = [{path: join(project, logs), what: 'daily logs for this project', folder: true}]
+  plan.push(...gitExclude(project, ['.claude/kairos.json', ...(hasOwn ? [] : [`${logs}/`, `${folderName(engine, project, 'team-updates')}/`, '.claude/state/', '.claude/memory/', engine.on])], notes))
   if (!hasOwn) {
-    plan.push(...gitExclude(project, logs, notes))
-    if (!isConnected(project)) plan.push({path: marker(project), what: 'turns on Personal OS logs in this project',
-      text: `${JSON.stringify({plugin: 'personal-os', created: today(), kairos: 'project'}, null, 2)}\n`})
+    if (!existsSync(join(project, engine.on))) plan.push({path: join(project, engine.on), what: `switches on the ${engine.name} plugin's logs here`,
+      text: json({plugin: engine.name, version: engine.version, created: today()})})
+    if (link?.switch && link.switch !== engine.on) plan.push({path: join(project, link.switch), what: 'old switch, no longer used by the plugin', remove: true})
   }
-  const others = projects.filter(p => p.path !== project)
-  plan.push({path: record, what: 'project page', text: withBlock(current ?? newRecord(os, name, options), recordBlock(entry))},
-    index(os, [...others, entry]), registry([...others, entry]))
-  if (hasOwn) notes.push('This folder already runs its own Personal OS logs. They stay as they are.')
+  plan.push({path: page, what: `project page in ${called.name}`, text: withLinks(current ?? newPage(engine, os, name, options), {folder: project, logs, added})},
+    {path: linkFile(project), what: 'tells Claude which page belongs to this project', text: json({name, page, os, os_name: called.name, added, ...(hasOwn ? {} : {switch: engine.on})})})
+
+  if (hasOwn) notes.push('This folder is already a personal OS of its own. Its logs stay as they are.')
   else {
-    const days = isConnected(project) ? 0 : pastDays(project, logs)
-    if (days) notes.push(`Personal OS will also write logs for ${days} past ${days === 1 ? 'day' : 'days'} of saved conversations here. Each day uses some of their Claude usage.`)
-    const shared = sharesHistory(project, projects)
-    if (shared.length) notes.push(`Claude saves conversations for this folder and ${shared.join(', ')} in the same place, because their paths differ only in punctuation. When Personal OS fills in missed days, their logs can mix. Renaming one of the folders before adding it avoids this.`)
-    if (!onPath('jq')) notes.push('jq is not installed. Personal OS needs it to write logs.')
+    const days = link ? 0 : pastDays(project, logs)
+    if (days) notes.push(`The ${engine.name} plugin will also write logs for ${days} past ${days === 1 ? 'day' : 'days'} of saved conversations here. Each day uses some of their Claude usage.`)
+    const others = [...knownFolders(), ...all.map(path => readLinks(read(path))?.folder).filter(Boolean).map(real)]
+    const shared = [...new Set(others)].filter(path => path !== project && historyName(path) === historyName(project))
+    if (shared.length) notes.push(`Claude saves conversations for this folder and ${shared.join(', ')} in the same place, because their paths differ only in punctuation. When missed days are filled in, their logs can mix. Renaming one of the folders before adding it avoids this.`)
+    if (!onPath('jq')) notes.push(`jq is not installed. The ${engine.name} plugin needs it to write logs.`)
     if (!onPath('claude') && !['claude', 'claude.exe'].some(bin => existsSync(join(homedir(), '.local', 'bin', bin))))
-      notes.push('The claude command was not found. Personal OS needs it to write logs.')
+      notes.push(`The claude command was not found. The ${engine.name} plugin needs it to write logs.`)
   }
-  return finish(plan, options, 'added', {project: name, folder: project, personal_os: os, record, notes})
+  return finish(plan, options, 'added', {project: name, folder: project, os, os_name: called.name, os_name_confirmed: called.confirmed, page, plugin: `${engine.name} ${engine.version}`, notes})
 }
 
-function list() {
-  const {projects} = readRegistry()
-  return {action: 'list', projects: projects.map(p => {
-    const logs = join(p.path, p.logs)
-    const days = existsSync(logs) ? readdirSync(logs).filter(file => /^\d{4}-\d\d-\d\d-convo\.md$/.test(file)).sort() : []
-    return {name: p.name, folder: p.path, personal_os: p.os, record: recordPath(p), logs, last_log: days.at(-1)?.slice(0, 10) ?? null,
-      state: !existsSync(p.path) ? 'folder_missing' : !existsSync(recordPath(p)) ? 'page_missing' : !existsSync(marker(p.path)) && !isStarterRepo(p.path) ? 'logs_off' : 'ok'}
+function list(engine, options) {
+  const place = options.os ? {} : findProject(options)
+  const here = real(process.cwd())
+  const home = findOS(engine, options.os ? options : isOS(engine, here) ? {os: here} : {}, place.project && readLink(place.project))
+  if (home.stop) return home.stop
+  const {os} = home, all = pages(engine, os)
+  const newest = folder => folder && isFolder(folder) ? readdirSync(folder).filter(file => /^\d{4}-\d\d-\d\d-convo\.md$/.test(file)).sort().at(-1)?.slice(0, 10) ?? null : null
+  return {action: 'list', os, os_name: nameOS(engine, os, options, all).name, projects: all.map(page => {
+    const text = read(page), head = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? ''
+    const field = key => head.match(new RegExp(`^${key}:[ \\t]*("(?:[^"\\\\]|\\\\.)*"|[^#\\r\\n]*)`, 'm'))?.[1].trim().replace(/^"(.*)"$/, '$1').replaceAll('\\"', '"') || null
+    const found = readLinks(text), links = found && !found.removed ? found : null
+    return {name: text.match(/^# (.+)$/m)?.[1].trim() ?? basename(page, '.md'), page, status: field('status'), cadence: field('cadence'), next_action: field('next_action'),
+      ...(links && {folder: links.folder, last_log: newest(links.logs),
+        state: !existsSync(links.folder) ? 'folder_missing' : isLinked(links.folder, page) && isSetUp(engine, links.folder) ? 'ok' : 'logs_off'})}
   })}
 }
 
-function remove(options) {
-  const {projects} = readRegistry()
-  let matches
-  if (options.name) matches = projects.filter(p => p.name === options.name || p.slug === options.name)
-  else {
-    const here = real(options.project ?? process.cwd())
-    matches = projects.filter(p => inside(p.path, here)).sort((a, b) => b.path.length - a.path.length).slice(0, 1)
+function remove(engine, options) {
+  let page, folder
+  if (options.name) {
+    const home = findOS(engine, options)
+    if (home.stop) return home.stop
+    page = pages(engine, home.os).find(path => basename(path, '.md') === slugify(options.name))
+    folder = readLinks(read(page ?? ''))?.folder
+  } else {
+    const place = findProject(options)
+    if (place.stop) return place.stop
+    folder = place.project
+    page = readLink(folder)?.page
   }
-  if (matches.length !== 1) return {action: 'not_found', projects: projects.map(p => ({name: p.name, folder: p.path})),
-    next: 'Ask which project to remove, then run again with --project "<folder>".'}
-  const [entry] = matches
-  const rest = projects.filter(p => p !== entry)
+  const links = page && readLinks(read(page)), link = folder && readLink(folder)
+  if (!link && (!links || links.removed)) return {action: 'not_added', next: 'This project was not added with Kairos. Run list to see which ones were.'}
   const plan = []
-  if (isConnected(entry.path)) plan.push({path: marker(entry.path), what: 'turns off Personal OS logs in this project', remove: true})
-  const record = recordPath(entry), text = read(record)
-  if (text !== null) plan.push({path: record, what: 'project page, marked as removed', text: withBlock(text, `${recordBlock(entry)}\n- Removed from the index: ${today()}`)})
-  if (isPersonalOS(entry.os)) plan.push(index(entry.os, rest))
-  plan.push(registry(rest))
-  return finish(plan, options, 'removed', {project: entry.name, folder: entry.path, notes: ['The daily logs and the project page are kept.']})
+  if (links && real(links.folder) === real(folder)) plan.push({path: page, what: 'project page, marked as removed',
+    text: withLinks(read(page), {folder: links.folder, logs: relative(links.folder, links.logs), added: links.added, removed: today()})})
+  // The page must agree before anything in the folder is touched.
+  if (link && (!page || real(link.page) === real(page))) {
+    if (link.switch && /^\.claude\/[\w.-]+\.json$/.test(link.switch)) plan.push({path: join(folder, link.switch), what: 'switches off the logs in this project', remove: true})
+    plan.push({path: linkFile(folder), what: 'link to the project page', remove: true})
+  }
+  return finish(plan, options, 'removed', {project: link?.name ?? options.name, folder, page, notes: ['The daily logs and the project page are kept.']})
 }
 
 const FLAGS = new Set(['yes', 'use-existing'])
-const VALUES = new Set(['project', 'os', 'name', 'overview', 'next-action', 'status', 'priority', 'cadence'])
+const VALUES = new Set(['project', 'os', 'os-name', 'plugin', 'name', 'overview', 'next-action', 'status', 'priority', 'cadence'])
 const CHOICES = {status: ['active', 'paused', 'done', 'archived'], priority: ['P1', 'P2', 'P3'], cadence: ['weekly', 'monthly', 'quarterly']}
-function parseArgs([command, ...args]) {
+function start([command, ...args]) {
   const options = {}
   while (args.length) {
     const key = args.shift().replace(/^--/, '')
@@ -269,10 +252,13 @@ function parseArgs([command, ...args]) {
     if (options[key] && !allowed.includes(options[key])) throw new Error(`--${key} must be one of: ${allowed.join(', ')}`)
   const run = {add, list, remove}[command]
   if (!run) throw new Error('Use add, list or remove.')
-  return () => run(options)
+  const engine = findEngine(options.plugin)
+  if (!engine) return {action: 'no_plugin', reason: 'No turned-on Personal OS plugin was found that works the way Kairos knows. Nothing was changed.',
+    next: 'If this session shows a line with the plugin and its root folder, run again with --plugin "<root>". Otherwise ask the user to install it or turn it on.'}
+  return run(engine, options)
 }
 
 let result
-try { result = parseArgs(process.argv.slice(2))() } catch (error) { result = {action: 'failed', reason: error.message} }
+try { result = start(process.argv.slice(2)) } catch (error) { result = {action: 'failed', reason: error.message} }
 console.log(JSON.stringify(result, null, 2))
 process.exitCode = ['added', 'removed', 'preview', 'nothing_to_change', 'list'].includes(result.action) ? 0 : 1

@@ -14,7 +14,7 @@
     {
       "name": "kairos",
       "source": "./extensions/kairos",
-      "description": "Add any project to your Personal OS from inside that project, with its own page, index entry and daily logs.",
+      "description": "Extends Personal OS: add any project from inside that project, with a page in your OS and its own daily logs.",
       "category": "productivity"
     }
   ]

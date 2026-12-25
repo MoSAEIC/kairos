@@ -2,8 +2,9 @@
 
 ## Kairos 0.1.0
 
-- Add a project to Personal OS from inside that project: a project page, an index entry and daily logs in the project.
-- List and remove added projects. Removing keeps the logs and the page.
+- Add a project to Personal OS from inside that project: a page in your OS and daily logs in the project.
+- List every project in your OS, read from its own pages. Remove an added one and keep its logs and page.
+- Reads folder names, templates and switches from the installed Personal OS plugin, so renamed systems work.
 
 ## Live JSON Messages 0.1.0
 
