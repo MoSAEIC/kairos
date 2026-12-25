@@ -1,5 +1,5 @@
 ---
-name: remove
+name: project-remove
 description: Take a project out of the user's Personal OS index and stop its daily logs. Keeps the logs and the project page. Use when the user wants to remove, disconnect or stop tracking a project.
 ---
 

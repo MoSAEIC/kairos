@@ -1,4 +1,4 @@
-# Kairos Projects
+# Kairos
 
 Add any project to your Personal OS without leaving that project. Your Personal OS gets a page for it and a line in one index. The project gets its own daily logs.
 
@@ -9,7 +9,7 @@ This is independent work. It is not made or endorsed by CXL. It needs [CXL's Per
 Open Claude in the project's folder and run:
 
 ```
-/kairos-projects:add
+/kairos:project-add
 ```
 
 Claude shows what it will create and waits for your yes. Then:
@@ -36,7 +36,7 @@ These come from Personal OS. This add-on switches them on for the project:
 
 ## List and remove
 
-`/kairos-projects:list` shows every added project and its last log. `/kairos-projects:remove` takes a project off the index and stops its logs. It keeps the logs and the page.
+`/kairos:project-list` shows every added project and its last log. `/kairos:project-remove` takes a project off the index and stops its logs. It keeps the logs and the page.
 
 ## Good to know
 

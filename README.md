@@ -5,7 +5,7 @@ Kairos is a small collection of add-ons for Claude. Add it once, and new add-ons
 | Add-on | What it does |
 | --- | --- |
 | [Live JSON Messages](extensions/live-json-messages) | Checked handoffs between AI agents |
-| [Kairos Projects](extensions/kairos-projects) | Add any project to your Personal OS, with its own page and daily logs |
+| [Kairos](extensions/kairos) | Add any project to your Personal OS, with its own page and daily logs |
 
 # Live JSON Messages
 

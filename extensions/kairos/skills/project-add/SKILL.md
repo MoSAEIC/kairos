@@ -1,5 +1,5 @@
 ---
-name: add
+name: project-add
 description: Add the current project to the user's Personal OS. Makes a project page and an index entry in their projects folder, and turns on daily logs inside this project. Use when the user wants to add, register, connect or track a project from the project's own folder.
 ---
 

@@ -20,7 +20,7 @@ const onPath = name => (process.env.PATH ?? '').split(delimiter).some(dir =>
   dir && ['', '.exe', '.cmd'].some(ext => existsSync(join(dir, name + ext))))
 
 // Text between these two lines belongs to this add-on. Everything outside them is the user's and is never changed.
-const START = '<!-- kairos-projects:start (kept up to date by the Kairos Projects add-on) -->'
+const START = '<!-- kairos-projects:start (kept up to date by the Kairos add-on) -->'
 const END = '<!-- kairos-projects:end -->'
 const blockIn = text => text.includes(START) ? text.slice(text.indexOf(START), text.indexOf(END, text.indexOf(START))) : ''
 function withBlock(text, body) {
@@ -98,7 +98,7 @@ function gitExclude(project, logs, notes) {
     return false
   }).map(name => `/${prefix}${name}`).filter(line => !text.split(/\r?\n/).includes(line))
   if (!lines.length) return []
-  return [{path, what: 'keeps the logs out of git on this computer', text: `${text && !text.endsWith('\n') ? `${text}\n` : text}# Added by the Kairos Projects add-on\n${lines.join('\n')}\n`}]
+  return [{path, what: 'keeps the logs out of git on this computer', text: `${text && !text.endsWith('\n') ? `${text}\n` : text}# Added by the Kairos add-on\n${lines.join('\n')}\n`}]
 }
 
 // Claude Code saves conversations in a folder named after the path, with every other character turned into a dash.
