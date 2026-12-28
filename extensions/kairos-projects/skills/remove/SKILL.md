@@ -1,5 +1,5 @@
 ---
-name: project-remove
+name: remove
 description: Disconnect a project that was added to the user's personal OS and stop its daily logs. Keeps the logs and the project page. Use when the user wants to remove, disconnect or stop tracking a project.
 ---
 

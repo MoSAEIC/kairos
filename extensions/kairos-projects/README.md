@@ -1,15 +1,23 @@
-# Kairos
+# Kairos Projects
 
 Add any project to your personal OS without leaving that project. Your OS gets a page for it. The project gets its own daily logs.
 
 Kairos extends [CXL's Personal OS](https://github.com/conversionxl/cxl-personal-os-plugins). It does not replace any of it. This is independent work, not made or endorsed by CXL. You need Personal OS installed and set up in one folder, and Node 22 or later.
+
+## Install it
+
+```
+/plugin install kairos-projects --marketplace MoSAEIC/kairos
+```
+
+If you installed it under its old name, `kairos`, Claude moves you to the new name when the marketplace updates. The commands are now `/kairos-projects:add`, `list` and `remove`. Projects you already added keep working.
 
 ## Add a project
 
 Open Claude in the project's folder and run:
 
 ```
-/kairos:project-add
+/kairos-projects:add
 ```
 
 Claude shows what it will create and waits for your yes. Then:
@@ -40,10 +48,18 @@ It also reads the Personal OS plugin's own files each time, so it keeps working 
 
 ## List and remove
 
-`/kairos:project-list` shows every project in your OS. `/kairos:project-remove` disconnects one you added and stops its logs. It keeps the logs and the page.
+`/kairos-projects:list` shows every project in your OS. `/kairos-projects:remove` disconnects one you added and stops its logs. It keeps the logs and the page.
+
+## Remove this add-on
+
+1. Run `/kairos-projects:remove` in each project you want to disconnect.
+2. Then uninstall Kairos Projects.
+
+If you skip step 1, nothing breaks, but Personal OS keeps writing daily logs in those projects.
 
 ## Good to know
 
+- **CXL's other plugins work in an added project.** Marketing Brain, Campaign Engine and Content Engine can make the folders they need there.
 - **Logs are private.** Git is told to ignore them on your computer. Your `.gitignore` is not changed. If git already tracks a `daily-logs` folder in the project, it stays tracked and Claude tells you.
 - **Past days use Claude.** Personal OS writes a log for each past day that has saved conversations in that project. Claude tells you how many before you say yes.
 - **Names stay separate.** If two folders have the same name, Claude asks you for a different name for the second one.
