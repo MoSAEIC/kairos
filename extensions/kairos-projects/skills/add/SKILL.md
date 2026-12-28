@@ -1,5 +1,5 @@
 ---
-name: project-add
+name: add
 description: Add the current folder as a project in the user's personal OS (CXL's Personal OS, whatever they named theirs). Makes its page there from the OS's own template and switches on the OS's daily logs here. Use when the user wants to add, register, connect or track a project from the project's own folder.
 ---
 

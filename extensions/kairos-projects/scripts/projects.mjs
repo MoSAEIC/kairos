@@ -252,9 +252,9 @@ function start([command, ...args]) {
     if (options[key] && !allowed.includes(options[key])) throw new Error(`--${key} must be one of: ${allowed.join(', ')}`)
   const run = {add, list, remove}[command]
   if (!run) throw new Error('Use add, list or remove.')
-  const engine = findEngine(options.plugin)
+  const {engine, next} = findEngine(options.plugin)
   if (!engine) return {action: 'no_plugin', reason: 'No turned-on Personal OS plugin was found that works the way Kairos knows. Nothing was changed.',
-    next: 'If this session shows a line with the plugin and its root folder, run again with --plugin "<root>". Otherwise ask the user to install it or turn it on.'}
+    next: next ?? 'If this session shows a line with the plugin and its root folder, run again with --plugin "<root>". Otherwise ask the user to install it or turn it on.'}
   return run(engine, options)
 }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## Kairos Projects 0.2.0
+
+- Renamed from Kairos, so every add-on has its own name and none can switch off part of another. Commands are now `/kairos-projects:add`, `list` and `remove`. Projects already added keep working.
+- CXL's Marketing Brain, Campaign Engine and Content Engine can now make their folders inside an added project.
+- Stops when two copies of Personal OS are turned on, or when yours is turned off, and says what to do.
+
+## Live JSON Messages 0.1.2
+
+- Uses the same Personal OS check as the other add-ons.
+
 ## Kairos 0.1.0
 
 - Add a project to Personal OS from inside that project: a page in your OS and daily logs in the project.

@@ -2,7 +2,7 @@
 // It uses Claude Code's own install command and never enables, disables or removes a plugin.
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { check, claude, inspect, ownedByCXL, readList } from './preflight.mjs'
+import { check, claude, inspect, ownedByCXL, readList } from './personal-os.mjs'
 
 const MARKETPLACE = 'cxl-personal-os-plugins'
 const SOURCE = 'conversionxl/cxl-personal-os-plugins'

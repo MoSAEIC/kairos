@@ -1,0 +1,15 @@
+{
+  "name": "kairos-projects",
+  "displayName": "Kairos Projects",
+  "version": "0.2.0",
+  "description": "Extends CXL's Personal OS. Add any project from inside that project: it gets a page in your OS and its own daily logs.",
+  "author": {
+    "name": "Mani Saint-Victor, MD"
+  },
+  "license": "MIT",
+  "keywords": [
+    "personal-os",
+    "projects",
+    "daily-logs"
+  ]
+}

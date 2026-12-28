@@ -251,6 +251,14 @@ test('session start speaks only in added projects', () => {
   assert.equal(w.start(w.app, '{}', {CC_AUTO_SHUTDOWN: '1'}).stdout, '')
 })
 
+test('session start lets CXL modules keep their folders in an added project', () => {
+  const w = world()
+  w.run(['add', '--yes'])
+  const said = w.start(w.app).stdout
+  assert.match(said, /Campaign Engine/)
+  assert.doesNotMatch(said, /Do not make a projects folder/)
+})
+
 test('session start loads facts that shutdown saved', () => {
   const w = world()
   w.run(['add', '--yes'])
@@ -356,9 +364,17 @@ test('finds the turned-on plugin through Claude', {skip: process.platform === 'w
   const w = world()
   const fake = join(w.root, 'claude')
   const answer = rows => { writeFileSync(fake, `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(rows)}\nEOF\n`); chmodSync(fake, 0o755) }
-  const run = () => JSON.parse(spawnSync(process.execPath, [script, 'add'], {cwd: w.app, env: {...w.env, CLAUDE_CODE_EXECPATH: fake}, encoding: 'utf8'}).stdout).action
+  const ask = () => JSON.parse(spawnSync(process.execPath, [script, 'add'], {cwd: w.app, env: {...w.env, CLAUDE_CODE_EXECPATH: fake}, encoding: 'utf8'}).stdout)
+  const run = () => ask().action
   answer([{id: 'x@y', enabled: true, installPath: w.app}, {id: 'any@name', enabled: true, installPath: w.plugin}])
   assert.equal(run(), 'preview')
   answer([{id: 'any@name', enabled: false, installPath: w.plugin}])
   assert.equal(run(), 'no_plugin')
+  answer([{id: 'personal-os@synced', enabled: false, installPath: w.plugin}])
+  assert.match(ask().next, /Turn on the copy/)
+  answer([{id: 'any@name', enabled: true, installPath: w.plugin}, {id: 'any@synced', enabled: true, installPath: w.plugin}])
+  assert.equal(run(), 'no_plugin')
+  assert.match(ask().next, /Keep one copy/)
+  answer([])
+  assert.match(ask().next, /install Personal OS from/)
 })

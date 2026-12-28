@@ -1,0 +1,33 @@
+# Runs the add-ons against CXL's current plugins, so a change there is noticed here first.
+name: works with CXL
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global @anthropic-ai/claude-code
+      - run: |
+          git clone --depth 1 https://github.com/conversionxl/cxl-personal-os-plugins "$RUNNER_TEMP/cxl/personal-os"
+          for name in marketing-brain campaign-engine content-engine; do
+            git clone --depth 1 "https://github.com/conversionxl/cxl-$name" "$RUNNER_TEMP/cxl/$name"
+          done
+      - run: node --test extensions/kairos-projects/tests/projects.test.mjs
+        env:
+          KAIROS_TEST_PLUGIN: ${{ runner.temp }}/cxl/personal-os
+      - run: node --test tests/beside-cxl.test.mjs
+        env:
+          KAIROS_TEST_CXL: ${{ runner.temp }}/cxl

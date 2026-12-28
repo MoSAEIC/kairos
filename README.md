@@ -1,11 +1,17 @@
 # Kairos
 
-Kairos is a small collection of add-ons for Claude. Add it once, and new add-ons appear in the same place.
+Kairos is a small collection of add-ons for Claude. Add it once, then install only the ones you want. Each add-on works without the others, and CXL's own plugins stay as CXL made them.
 
 | Add-on | What it does |
 | --- | --- |
 | [Live JSON Messages](extensions/live-json-messages) | Checked handoffs between AI agents |
-| [Kairos](extensions/kairos) | Add any project to your Personal OS, with its own page and daily logs |
+| [Kairos Projects](extensions/kairos-projects) | Add any project to your Personal OS, with its own page and daily logs |
+
+## How it works with CXL's plugins
+
+- Install and update Personal OS and the other CXL plugins from CXL, as usual. Kairos reads their files and never changes them.
+- If a CXL update changes something an add-on relies on, that add-on stops and says so.
+- Removing an add-on leaves CXL's plugins and your own files in place.
 
 # Live JSON Messages
 

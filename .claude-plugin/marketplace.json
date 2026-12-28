@@ -12,10 +12,13 @@
       "category": "productivity"
     },
     {
-      "name": "kairos",
-      "source": "./extensions/kairos",
+      "name": "kairos-projects",
+      "source": "./extensions/kairos-projects",
       "description": "Extends Personal OS: add any project from inside that project, with a page in your OS and its own daily logs.",
       "category": "productivity"
     }
-  ]
+  ],
+  "renames": {
+    "kairos": "kairos-projects"
+  }
 }

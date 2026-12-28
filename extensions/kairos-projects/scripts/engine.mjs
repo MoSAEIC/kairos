@@ -1,43 +1,28 @@
 // Finds the installed Personal OS plugin and reads how it works from its own files.
 // Nothing here assumes what the plugin, its commands or the user's OS folder are called.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { check, inspect, readList, real } from './personal-os.mjs'
+
+export { real }
 
 export const configDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
-export const real = path => { try { return realpathSync.native(path) } catch { return resolve(path) } }
 export const read = path => existsSync(path) ? readFileSync(path, 'utf8') : null
 export const readJSON = path => { try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return null } }
 
-const PARTS = ['hooks/gate.sh', 'hooks/lib-folders.sh', 'hooks/auto-shutdown.sh', 'template/projects/_template.md']
-
-// The plugin's gate says which file switches its hooks on in a folder, and which one keeps them off.
-function inspect(root) {
-  const info = readJSON(join(root, '.claude-plugin', 'plugin.json'))
-  if (!info?.name || !PARTS.every(part => existsSync(join(root, part)))) return null
-  const gate = read(join(root, 'hooks', 'gate.sh'))
-  const on = gate.match(/^\[ -f "\$dir\/(\.claude\/[\w.-]+\.json)" \] \|\| exit 0\s*$/m)?.[1]
-  const off = gate.match(/^\[ -f "\$dir\/(\.claude\/[\w./-]+)" \] && exit 0\s*$/m)?.[1]
-  return on ? {root, name: info.name, version: info.version ?? '', on, off} : null
-}
-
-function claude(args) {
-  const inApp = process.env.CLAUDE_CODE_EXECPATH
-  const command = inApp && existsSync(inApp) ? inApp : 'claude'
-  return spawnSync(command, args, {encoding: 'utf8', shell: process.platform === 'win32' && command === 'claude'}).stdout
-}
-
+// The turned-on copy that works the way Kairos knows. Two turned-on copies would write every log twice, so that stops here.
 export function findEngine(folder) {
-  if (folder) return inspect(resolve(folder))
-  let rows
-  try { rows = JSON.parse(claude(['plugin', 'list', '--json'])) } catch { return null }
-  if (!Array.isArray(rows)) return null
-  for (const row of rows) {
-    const found = row.enabled !== false && row.installPath && inspect(row.installPath)
-    if (found) return found
+  if (folder) return {engine: inspect(resolve(folder))}
+  const rows = readList(process.cwd(), ['plugin', 'list', '--json'])
+  const {outcome, next} = check(process.cwd(), rows)
+  if (outcome === 'duplicate' || outcome === 'enable_existing' || outcome === 'absent') return {next}
+  for (const row of rows ?? []) {
+    const engine = row.enabled !== false && row.installPath && inspect(row.installPath)
+    if (engine) return {engine}
   }
-  return null
+  return {}
 }
 
 function bash() {

@@ -17,9 +17,10 @@ function context() {
 
 This folder is a project in the user's personal OS, **${link.os_name}**, at \`${link.os}\`. Call it ${link.os_name}.
 
-- **Project page:** \`${link.page}\`. When an OS command (shutdown, brief, ingest) says to read or update the projects folder, use this page. Put new commitments under its Open tasks. Do not make a projects folder here.
+- **Project page:** \`${link.page}\`. When an OS command (shutdown, brief, ingest) says to read or update the projects folder, use this page. Put new commitments under its Open tasks. Do not make a second page for this project here.
 - **Daily logs:** \`${logs}/\` in this folder.
-- **Everything else** the OS keeps (raw notes, wiki, frameworks, drafts) stays in ${link.os_name}. Do not make those folders here.
+- **Everything else** the OS keeps (raw notes, wiki, frameworks, drafts) stays in ${link.os_name}. Do not make those folders here for it.
+- **Other modules** the user sets up in this folder, such as CXL's Marketing Brain, Campaign Engine or Content Engine, keep their own files here. Let them make and use the folders they need, including \`projects/\`, \`raw/\` and \`wiki/\`.
 - **The weekly lint** runs in ${link.os_name}. Ignore a reminder to run it here.
 - Do not write these private paths into files that get committed in this project.`)
 
